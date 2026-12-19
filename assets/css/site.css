@@ -275,3 +275,8 @@ strong{font-weight:700}
 .section-note{margin:2rem 0 0;max-width:46rem;color:var(--muted);font-size:1.125rem}
 .section-note+.btn-row{margin-top:1.25rem}
 @media (min-width:760px){.steps.steps--3{grid-template-columns:repeat(3,1fr)}}
+
+/* Mid-market blocks (Dec 18, 2026) */
+.callout-stack{display:flex;flex-direction:column;gap:1.25rem}
+.list-label{margin-bottom:.25rem}
+.section-note+.section-note{margin-top:.75rem}
