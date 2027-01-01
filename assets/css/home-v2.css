@@ -1753,3 +1753,8 @@ body { background: var(--cream); }
 /* Contrast fixes: small orange labels darkened just enough to meet WCAG AA (4.5:1). Same hue, no layout change. */
 .eyebrow:not(.light), .b-num:not(.dark):not(.green), .dash-callout { color: #a82f08; }
 .loc-pill { color: #a82f08; }
+
+/* Web3Forms captcha */
+#consult-form .captcha-box{display:block;box-sizing:border-box;width:calc(100% - 8px);max-width:100%;min-width:0;margin:12px 4px 16px;min-height:20px}
+#consult-form .captcha-holder{position:relative;box-sizing:border-box;width:100%;max-width:100%;height:78px;overflow:hidden}
+#consult-form .h-captcha{position:absolute;top:0;left:0;transform-origin:top left}
