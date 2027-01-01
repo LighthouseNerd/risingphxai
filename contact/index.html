@@ -154,7 +154,7 @@
     <h3>Please fix the following:</h3>
     <ul id="form-errors-list"></ul>
   </div>
-  <form id="consult-form" action="https://formsubmit.co/justin@risingphxai.com" method="post" data-endpoint="https://formsubmit.co/justin@risingphxai.com" data-phone="(602) 339-9052" aria-labelledby="form-title">
+  <form id="consult-form" action="https://api.web3forms.com/submit" method="post" data-endpoint="https://api.web3forms.com/submit" data-phone="(602) 339-9052" aria-labelledby="form-title">
     <div class="field"><label for="name">Your name <span class="req" aria-hidden="true">*</span><span class="hint"> (required)</span></label>
       <input id="name" name="name" type="text" autocomplete="name" required aria-describedby="name-error">
       <p class="field-error" id="name-error" hidden></p></div>
@@ -183,6 +183,11 @@
     <div class="consent">
       <input id="consent" name="call_sms_consent" type="checkbox" value="yes">
       <label for="consent">Optional: I agree that Rising Phoenix AI may call or text me at the phone number provided about my request. Consent is not a condition of purchase. Message and data rates may apply. Message frequency varies. Reply STOP to opt out or HELP for help.</label>
+    </div>
+    <input type="checkbox" name="botcheck" hidden tabindex="-1" autocomplete="off" aria-hidden="true" style="display:none">
+    <div class="captcha-box">
+      <div class="captcha-holder"><div class="h-captcha" data-captcha="true"></div></div>
+      <p class="field-error" id="captcha-error" role="alert" hidden></p>
     </div>
     <button class="btn btn--primary" type="submit">Request My Free Consultation</button>
     <p class="form-note">We use your details only to respond to your request. See our <a href="/privacy-policy/">Privacy Policy</a>. If you don't tick the box above, we'll reply by email only.</p>
@@ -239,5 +244,6 @@
   </div>
 </footer>
 <script src="/assets/js/site.js" defer></script>
+<script src="https://web3forms.com/client/script.js" async defer></script>
 </body>
 </html>
