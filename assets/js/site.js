@@ -146,31 +146,33 @@
       page: window.location.href,
       _subject: "New consultation request from risingphxai.com",
       _template: "table",
-      _captcha: "false"
+      _captcha: "true"
     };
 
     submitBtn.disabled = true;
     var original = submitBtn.textContent;
     submitBtn.textContent = "Sending…";
-    fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Accept": "application/json" },
-      body: JSON.stringify(data)
-    }).then(function (res) {
-      return res.json().catch(function () { return {}; }).then(function (body) {
-        if (res.ok && String(body.success) === "true") {
-          form.hidden = true;
-          confirmBox.hidden = false;
-          confirmBox.focus();
-        } else {
-          throw new Error("send failed");
-        }
-      });
-    }).catch(function () {
-      showStatus("error", "Sorry, your request could not be sent. Please try again" + (phoneText ? ", or call " + phoneText : "") + ", or email us instead.");
-    }).then(function () {
-      submitBtn.disabled = false;
-      submitBtn.textContent = original;
+
+    // Normal form POST: FormSubmit shows its captcha page before completing the submission.
+    var post = document.createElement("form");
+    post.method = "POST";
+    post.action = endpoint;
+    post.style.display = "none";
+    Object.keys(data).forEach(function (key) {
+      var input = document.createElement("input");
+      input.type = "hidden";
+      input.name = key;
+      input.value = data[key];
+      post.appendChild(input);
     });
+    document.body.appendChild(post);
+    window.addEventListener("pageshow", function (ev) {
+      if (ev.persisted) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = original;
+        post.remove();
+      }
+    });
+    post.submit();
   });
 })();
