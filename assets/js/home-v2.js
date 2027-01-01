@@ -8,7 +8,7 @@
   let lastTrigger = null;
 
   // Same FormSubmit endpoint the live contact and booking forms use.
-  const FORM_ENDPOINT = "https://formsubmit.co/ajax/49973c75688605b8f79ce1c0a6dcad05";
+  const FORM_ENDPOINT = "https://formsubmit.co/justin@risingphxai.com";
   const PHONE_TEXT = "(602) 339-9052";
   const MIN_FILL_MS = 3000;
 
@@ -279,30 +279,34 @@
         page: window.location.href,
         _subject: "New consultation request from risingphxai.com",
         _template: "table",
-        _captcha: "false"
+        _captcha: "true"
       };
 
       submitBtn.disabled = true;
       const original = submitBtn.textContent;
       submitBtn.textContent = "Sending...";
-      fetch(FORM_ENDPOINT, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Accept": "application/json" },
-        body: JSON.stringify(data)
-      }).then((res) => res.json().catch(() => ({})).then((body) => {
-        if (res.ok && String(body.success) === "true") {
-          form.hidden = true;
-          confirmBox.hidden = false;
-          confirmBox.focus();
-        } else {
-          throw new Error("send failed");
-        }
-      })).catch(() => {
-        showStatus("Sorry, your request could not be sent. Please try again, or call " + PHONE_TEXT + ", or email us instead.");
-      }).then(() => {
-        submitBtn.disabled = false;
-        submitBtn.textContent = original;
+
+      // Normal form POST: FormSubmit shows its captcha page before completing the submission.
+      const post = document.createElement("form");
+      post.method = "POST";
+      post.action = FORM_ENDPOINT;
+      post.style.display = "none";
+      Object.keys(data).forEach((key) => {
+        const input = document.createElement("input");
+        input.type = "hidden";
+        input.name = key;
+        input.value = data[key];
+        post.appendChild(input);
       });
+      document.body.appendChild(post);
+      window.addEventListener("pageshow", (ev) => {
+        if (ev.persisted) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = original;
+          post.remove();
+        }
+      });
+      post.submit();
     });
   }
 
