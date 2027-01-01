@@ -25,6 +25,7 @@
   }
 
   // Consultation / contact form
+  var WEB3FORMS_ACCESS_KEY = "cde42811-9a1b-4a5d-a209-4b590e344fe6";
   var form = document.getElementById("consult-form");
   if (!form) return;
   var summary = document.getElementById("form-errors");
@@ -98,6 +99,66 @@
     } catch (e) { return new Date().toISOString(); }
   }
 
+  // Keep the 302px captcha widget inside the form on narrow screens.
+  function setupCaptcha(form) {
+    var holder = form.querySelector(".captcha-holder");
+    var widget = form.querySelector(".h-captcha");
+    if (!holder || !widget) return;
+    function fit() {
+      var inner = widget.firstElementChild;
+      var available = holder.clientWidth;
+      if (!available) return;
+      var target = widget.querySelector("iframe") || inner;
+      var width = target ? target.offsetWidth : 0;
+      var height = target ? target.offsetHeight : 0;
+      if (!width || !height) { width = 302; height = 78; }
+      var scale = Math.min(1, available / width);
+      widget.style.transform = scale < 1 ? "scale(" + scale + ")" : "";
+      holder.style.height = Math.ceil(height * scale) + "px";
+    }
+    fit();
+    if (window.ResizeObserver) {
+      var ro = new ResizeObserver(function () {
+        if (!form.isConnected) { ro.disconnect(); return; }
+        fit();
+      });
+      ro.observe(holder);
+      ro.observe(widget);
+      var mo = new MutationObserver(function () {
+        if (!form.isConnected) { mo.disconnect(); return; }
+        var frame = widget.querySelector("iframe");
+        if (frame) ro.observe(frame);
+        fit();
+      });
+      mo.observe(widget, { childList: true, subtree: true });
+    }
+    window.addEventListener("resize", fit);
+  }
+
+  function captchaToken(form) {
+    var field = form.querySelector("textarea[name=h-captcha-response]") || form.querySelector("[name=h-captcha-response]");
+    var token = field ? String(field.value || "").trim() : "";
+    var error = form.querySelector("#captcha-error");
+    if (error) {
+      error.textContent = token ? "" : "Please check the box to show you're a person";
+      error.hidden = !!token;
+    }
+    return token;
+  }
+
+  function resetCaptcha(form) {
+    try {
+      var widget = form.querySelector(".h-captcha");
+      if (window.hcaptcha && widget) {
+        var id = widget.getAttribute("data-hcaptcha-widget-id");
+        if (id !== null && id !== "") window.hcaptcha.reset(id);
+        else window.hcaptcha.reset();
+      }
+    } catch (e) {}
+    form.querySelectorAll("[name=h-captcha-response]").forEach(function (field) { field.value = ""; });
+  }
+
+  setupCaptcha(form);
   form.setAttribute("novalidate", "");
   form.addEventListener("submit", function (e) {
     e.preventDefault();
@@ -122,9 +183,18 @@
     // Honeypot: bots that fill the hidden field get a quiet no-op.
     var honey = form.querySelector("[name=_honey]");
     if (honey && honey.value) return;
+    var botcheck = form.querySelector("[name=botcheck]");
+    if (botcheck && botcheck.checked) return;
 
     // Load-to-submit timer: instant submits are bots. Quiet no-op.
     if (Date.now() - loadedAt < MIN_FILL_MS) return;
+
+    var token = captchaToken(form);
+    if (!token) {
+      form.querySelector(".captcha-box").scrollIntoView({ block: "center", behavior: "smooth" });
+      return;
+    }
+    if (submitBtn.disabled) return;
 
     var endpoint = getEndpoint();
     if (!endpoint) {
@@ -144,35 +214,38 @@
       call_sms_consent: consent && consent.checked ? "Yes" : "No",
       consent_recorded_at: consent && consent.checked ? phoenixTimestamp() : "",
       page: window.location.href,
-      _subject: "New consultation request from risingphxai.com",
-      _template: "table",
-      _captcha: "true"
+      access_key: WEB3FORMS_ACCESS_KEY,
+      subject: "New consultation request from risingphxai.com",
+      from_name: "risingphxai.com website",
+      replyto: document.getElementById("email").value.trim(),
+      botcheck: false,
+      "h-captcha-response": token,
     };
 
     submitBtn.disabled = true;
     var original = submitBtn.textContent;
     submitBtn.textContent = "Sending…";
 
-    // Normal form POST: FormSubmit shows its captcha page before completing the submission.
-    var post = document.createElement("form");
-    post.method = "POST";
-    post.action = endpoint;
-    post.style.display = "none";
-    Object.keys(data).forEach(function (key) {
-      var input = document.createElement("input");
-      input.type = "hidden";
-      input.name = key;
-      input.value = data[key];
-      post.appendChild(input);
+    fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Accept": "application/json" },
+      body: JSON.stringify(data)
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (body) {
+        if (res.ok && body && String(body.success) === "true") {
+          form.hidden = true;
+          confirmBox.hidden = false;
+          confirmBox.focus();
+        } else {
+          throw new Error("send failed");
+        }
+      });
+    }).catch(function () {
+      resetCaptcha(form);
+      showStatus("error", "Sorry, your request could not be sent. Please try again" + (phoneText ? ", or call " + phoneText : "") + ", or email us instead.");
+    }).then(function () {
+      submitBtn.disabled = false;
+      submitBtn.textContent = original;
     });
-    document.body.appendChild(post);
-    window.addEventListener("pageshow", function (ev) {
-      if (ev.persisted) {
-        submitBtn.disabled = false;
-        submitBtn.textContent = original;
-        post.remove();
-      }
-    });
-    post.submit();
   });
 })();
