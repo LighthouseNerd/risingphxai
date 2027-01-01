@@ -7,8 +7,9 @@
   const modalPanel = modalBackdrop.querySelector(".modal-panel");
   let lastTrigger = null;
 
-  // Same FormSubmit endpoint the live contact and booking forms use.
-  const FORM_ENDPOINT = "https://formsubmit.co/justin@risingphxai.com";
+  // Same Web3Forms endpoint the contact and booking forms use.
+  const FORM_ENDPOINT = "https://api.web3forms.com/submit";
+  const WEB3FORMS_ACCESS_KEY = "cde42811-9a1b-4a5d-a209-4b590e344fe6";
   const PHONE_TEXT = "(602) 339-9052";
   const MIN_FILL_MS = 3000;
 
@@ -129,6 +130,101 @@
       <p class="field-error" id="${id}-error" hidden></p></div>`;
   }
 
+  // Keep the 302px captcha widget inside the form on narrow screens.
+  function setupCaptcha(form) {
+    var holder = form.querySelector(".captcha-holder");
+    var widget = form.querySelector(".h-captcha");
+    if (!holder || !widget) return;
+    function fit() {
+      var inner = widget.firstElementChild;
+      var available = holder.clientWidth;
+      if (!available) return;
+      var target = widget.querySelector("iframe") || inner;
+      var width = target ? target.offsetWidth : 0;
+      var height = target ? target.offsetHeight : 0;
+      if (!width || !height) { width = 302; height = 78; }
+      var scale = Math.min(1, available / width);
+      widget.style.transform = scale < 1 ? "scale(" + scale + ")" : "";
+      holder.style.height = Math.ceil(height * scale) + "px";
+    }
+    fit();
+    if (window.ResizeObserver) {
+      var ro = new ResizeObserver(function () {
+        if (!form.isConnected) { ro.disconnect(); return; }
+        fit();
+      });
+      ro.observe(holder);
+      ro.observe(widget);
+      var mo = new MutationObserver(function () {
+        if (!form.isConnected) { mo.disconnect(); return; }
+        var frame = widget.querySelector("iframe");
+        if (frame) ro.observe(frame);
+        fit();
+      });
+      mo.observe(widget, { childList: true, subtree: true });
+    }
+    window.addEventListener("resize", fit);
+  }
+
+  function captchaToken(form) {
+    var field = form.querySelector("textarea[name=h-captcha-response]") || form.querySelector("[name=h-captcha-response]");
+    var token = field ? String(field.value || "").trim() : "";
+    var error = form.querySelector("#captcha-error");
+    if (error) {
+      error.textContent = token ? "" : "Please check the box to show you're a person";
+      error.hidden = !!token;
+    }
+    return token;
+  }
+
+  function resetCaptcha(form) {
+    try {
+      var widget = form.querySelector(".h-captcha");
+      if (window.hcaptcha && widget) {
+        var id = widget.getAttribute("data-hcaptcha-widget-id");
+        if (id !== null && id !== "") window.hcaptcha.reset(id);
+        else window.hcaptcha.reset();
+      }
+    } catch (e) {}
+    form.querySelectorAll("[name=h-captcha-response]").forEach(function (field) { field.value = ""; });
+  }
+
+  // The homepage form is created when the modal opens, after the Web3Forms script has run.
+  // Render its captcha explicitly, including when the visitor closes and reopens the modal.
+  const HCAPTCHA_SITEKEY = "50b2fe65-b00b-4b9e-ad62-3ba471098be2";
+  let homeCaptchaLoader = null;
+  function renderHomeCaptcha() {
+    const widget = document.querySelector("#consult-form .h-captcha");
+    if (!widget) return;
+    if (widget.hasAttribute("data-hcaptcha-widget-id") || widget.querySelector("iframe")) return;
+    if (window.hcaptcha && typeof window.hcaptcha.render === "function" && homeCaptchaLoader && homeCaptchaLoader.ready) {
+      try {
+        const id = window.hcaptcha.render(widget, { sitekey: HCAPTCHA_SITEKEY });
+        widget.setAttribute("data-hcaptcha-widget-id", String(id));
+      } catch (e) {}
+    }
+  }
+  function loadHomeCaptcha(form) {
+    setupCaptcha(form);
+    if (document.querySelector('script[src*="hcaptcha.com"]') && !homeCaptchaLoader) {
+      // The initial Web3Forms script already started automatic rendering.
+      return;
+    }
+    if (homeCaptchaLoader) { renderHomeCaptcha(); }
+    if (homeCaptchaLoader && !homeCaptchaLoader.failed) return;
+    if (homeCaptchaLoader && homeCaptchaLoader.failed) homeCaptchaLoader.script.remove();
+    const state = { ready: false, failed: false, script: document.createElement("script") };
+    homeCaptchaLoader = state;
+    window.risingPhoenixCaptchaReady = function () {
+      state.ready = true;
+      renderHomeCaptcha();
+    };
+    state.script.src = "https://js.hcaptcha.com/1/api.js?recaptchacompat=off&render=explicit&onload=risingPhoenixCaptchaReady";
+    state.script.async = true;
+    state.script.onerror = function () { state.failed = true; };
+    document.body.appendChild(state.script);
+  }
+
   function openContact(trigger) {
     const mathA = 2 + Math.floor(Math.random() * 8);
     const mathB = 1 + Math.floor(Math.random() * 8);
@@ -160,6 +256,11 @@
           <input id="consent" name="call_sms_consent" type="checkbox" value="yes">
           <label for="consent">Optional: I agree that Rising Phoenix AI may call or text me at the phone number provided about my request. Consent is not a condition of purchase. Message and data rates may apply. Message frequency varies. Reply STOP to opt out or HELP for help.</label>
         </div>
+        <input type="checkbox" name="botcheck" hidden tabindex="-1" autocomplete="off" aria-hidden="true" style="display:none">
+        <div class="captcha-box">
+          <div class="captcha-holder"><div class="h-captcha" data-captcha="true"></div></div>
+          <p class="field-error" id="captcha-error" role="alert" hidden></p>
+        </div>
         <button type="submit" class="btn btn-primary">Request My Free Consultation</button>
         <p class="form-note">We use your details only to respond to your request. See our <a class="text-link" href="/privacy-policy/">Privacy Policy</a>. If you don't tick the box above, we'll reply by email only.</p>
         <div class="form-status" id="form-status" role="status" hidden></div>
@@ -171,6 +272,7 @@
       <p class="form-note form-alt-links">Prefer a full page? <a class="text-link" href="/book-consultation/">Book a consultation</a> or <a class="text-link" href="/contact/">contact us</a>.</p>
     `, trigger);
     wireForm(mathA, mathB);
+    loadHomeCaptcha(document.getElementById("consult-form"));
   }
 
   function wireForm(mathA, mathB) {
@@ -260,9 +362,18 @@
       // Honeypot: bots that fill the hidden field get a quiet no-op.
       const honey = form.querySelector("[name=_honey]");
       if (honey && honey.value) return;
+      const botcheck = form.querySelector("[name=botcheck]");
+      if (botcheck && botcheck.checked) return;
 
       // Open-to-submit timer: instant submits are bots. Quiet no-op.
       if (Date.now() - openedAt < MIN_FILL_MS) return;
+
+      const token = captchaToken(form);
+      if (!token) {
+        form.querySelector(".captcha-box").scrollIntoView({ block: "center", behavior: "smooth" });
+        return;
+      }
+      if (submitBtn.disabled) return;
 
       const consent = document.getElementById("consent");
       const val = (id) => document.getElementById(id).value.trim();
@@ -277,36 +388,39 @@
         call_sms_consent: consent && consent.checked ? "Yes" : "No",
         consent_recorded_at: consent && consent.checked ? consentTimestamp() : "",
         page: window.location.href,
-        _subject: "New consultation request from risingphxai.com",
-        _template: "table",
-        _captcha: "true"
+        access_key: WEB3FORMS_ACCESS_KEY,
+        subject: "New consultation request from risingphxai.com",
+        from_name: "risingphxai.com website",
+        replyto: document.getElementById("email").value.trim(),
+        botcheck: false,
+        "h-captcha-response": token,
       };
 
       submitBtn.disabled = true;
       const original = submitBtn.textContent;
       submitBtn.textContent = "Sending...";
 
-      // Normal form POST: FormSubmit shows its captcha page before completing the submission.
-      const post = document.createElement("form");
-      post.method = "POST";
-      post.action = FORM_ENDPOINT;
-      post.style.display = "none";
-      Object.keys(data).forEach((key) => {
-        const input = document.createElement("input");
-        input.type = "hidden";
-        input.name = key;
-        input.value = data[key];
-        post.appendChild(input);
+      fetch(FORM_ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        body: JSON.stringify(data)
+      }).then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (body) {
+          if (res.ok && body && String(body.success) === "true") {
+            form.hidden = true;
+            confirmBox.hidden = false;
+            confirmBox.focus();
+          } else {
+            throw new Error("send failed");
+          }
+        });
+      }).catch(function () {
+        resetCaptcha(form);
+        showStatus("Sorry, your request could not be sent. Please try again, or call " + PHONE_TEXT + ", or email us instead.");
+      }).then(function () {
+        submitBtn.disabled = false;
+        submitBtn.textContent = original;
       });
-      document.body.appendChild(post);
-      window.addEventListener("pageshow", (ev) => {
-        if (ev.persisted) {
-          submitBtn.disabled = false;
-          submitBtn.textContent = original;
-          post.remove();
-        }
-      });
-      post.submit();
     });
   }
 
